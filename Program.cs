@@ -1,2 +1,2 @@
-﻿using var game = new GameProject5.Game1();
+﻿using var game = new GameProject5.MainController();
 game.Run();

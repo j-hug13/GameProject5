@@ -43,14 +43,14 @@ namespace GameProject5
         // === Fields for Layer Rotation === //
         public enum CubeAxis { X, Y, Z, None }
         public bool IsRotating => isRotating;
+        public float rotationSpeed = MathHelper.Pi * 2.0f;
+        public const float NormalRotationSpeed = MathHelper.Pi * 2.0f;
 
         private bool isRotating = false;
         private CubeAxis currentAxis;
         private int currentLayer;
         private float rotationAngle = 0f;
-        private float rotationSpeed = MathHelper.Pi * 1.5f;
         private int rotationDirection = 1;
-        private float currentRotationTime = 0f;
         // ================================= //
 
         // === Fields for Layer Selection === //
@@ -67,10 +67,19 @@ namespace GameProject5
         // ================================= //
 
         // === Fields for Cube Scrambiling === //
+        public struct CubeMove
+        {
+            public CubeAxis Axis;
+            public int Layer;
+            public int Direction;
+        }
+
+        private readonly Queue<CubeMove> scrambleQueue = new Queue<CubeMove>();
         private readonly Random r = new Random();
-        private const int ScrambleMoves = 25;
+        private const int ScrambleMoves = 40;
         private CubeAxis lastAxis = CubeAxis.None;
         private int lastLayer;
+        private const float ScrambleSpeed = MathHelper.Pi * 10.0f;
         // =================================== //
 
         public RubiksCube(GraphicsDevice graphicsDevice)
@@ -478,8 +487,10 @@ namespace GameProject5
                 return;
             }
 
+            scrambleQueue.Clear();
+            rotationSpeed = ScrambleSpeed;
+
             rotationAngle = 0;
-            currentRotationTime = 0;
 
             for(int i = 0; i < ScrambleMoves; i++)
             {
@@ -487,8 +498,7 @@ namespace GameProject5
                 int nextLayer;
                 int nextDirection;
 
-                do
-                {
+                do {
                     nextAxis = (CubeAxis)r.Next(3);
                 } while (nextAxis == lastAxis);
 
@@ -496,11 +506,69 @@ namespace GameProject5
                 nextLayer = r.Next(2) * 2 - 1;
                 nextDirection = r.Next(2) * 2 - 1;
 
-                ApplyRotationToLayer(nextAxis, nextLayer, nextDirection);
+                CubeMove nextMove = new CubeMove
+                {
+                    Axis = nextAxis,
+                    Layer = nextLayer,
+                    Direction = nextDirection
+                };
+                scrambleQueue.Enqueue(nextMove);
 
                 lastAxis = nextAxis;
                 lastLayer = nextLayer;
             }
+
+            ProcessScrambleQueue();
+        }
+
+        private void ProcessScrambleQueue()
+        {
+            if (scrambleQueue.Count == 0)
+            {
+                rotationSpeed = NormalRotationSpeed;
+                return;
+            }
+
+            CubeMove nextMove = scrambleQueue.Dequeue();
+
+            StartRotation(nextMove.Axis, nextMove.Layer, nextMove.Direction);
+        }
+        #endregion
+
+        #region Check If Cube is Solved
+        public bool IsSolved()
+        {
+            int[,] faces = new int[,]
+            {
+                { 1, 0, 1 },    // Top face
+                { -1, 1, 1 },   // Bottom face
+                { -1, 2, 0 },   // Left face
+                { 1, 3, 0 },    // Right face
+                { 1, 4, 2 },    // Front face
+                { -1, 5, 2 }    // Back face
+            };
+
+            for(int i=0; i<faces.GetLength(0); i++)
+            {
+                int layerIndex = faces[i, 0];
+                int normalIndex = faces[i, 1];
+                CubeAxis axis = (CubeAxis)faces[i, 2];
+
+                Point3 center = new Point3(axis == CubeAxis.X ? layerIndex : 0, axis == CubeAxis.Y ? layerIndex : 0, axis == CubeAxis.Z ? layerIndex : 0);
+                Cubelet centerCube = cubelets[center.X + 1, center.Y + 1, center.Z + 1];
+                Color targetColor = centerCube.FaceColors[normalIndex];
+
+                List<Cubelet> cubeletsInLayer = GetLayer(axis, layerIndex);
+                foreach (Cubelet c in cubeletsInLayer)
+                {
+                    Color currentColor = c.FaceColors[normalIndex];
+                    if (currentColor != targetColor)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
         }
         #endregion
 
@@ -516,15 +584,18 @@ namespace GameProject5
 
             if (Math.Abs(rotationAngle) >= MathHelper.PiOver2)
             {
-                rotationAngle = 0f;
                 ApplyRotationToLayer(currentAxis, currentLayer, rotationDirection);
+
+                rotationAngle = 0f;
                 isRotating = false;
+
+                ProcessScrambleQueue();
             }
         }
 
         public void Draw(BasicEffect effect, Matrix world)
         {
-            const float SelectedLayerScale = 1.05f;
+            const float SelectedLayerScale = 1.07f;
 
             foreach (var c in cubelets)
             {

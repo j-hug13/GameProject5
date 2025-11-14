@@ -11,8 +11,8 @@ namespace GameProject5
 {
     public class OrbitCamera
     {
-        public Vector3 Position { get; private set; }
-        public Vector3 Target { get; private set; } = Vector3.Zero;
+        public Vector3 Position { get; set; }
+        public Vector3 Target { get; set; } = Vector3.Zero;
         public Matrix View { get; private set; }
         public Matrix Projection { get; private set; }
 
@@ -21,6 +21,12 @@ namespace GameProject5
         private float distance = 0f;
 
         private MouseState prevMouse;
+
+        // === Fields For Start Transition === //
+        public Vector3 StartZoomPosition { get; set; }
+        public Vector3 StartZoomTarget { get; set; }
+        public bool playerCanControl = false;
+        // =================================== //
 
         public OrbitCamera(GraphicsDevice graphicsDevice, float initialDistance)
         {
@@ -35,6 +41,11 @@ namespace GameProject5
 
         public void Update()
         {
+            if (playerCanControl == true)
+            {
+                return;
+            }
+
             MouseState mouse = Mouse.GetState();
 
             if (mouse.RightButton == ButtonState.Pressed && prevMouse.RightButton == ButtonState.Pressed)
@@ -61,10 +72,18 @@ namespace GameProject5
 
         private void UpdateView()
         {
-            Vector3 offset = Vector3.Transform(new Vector3(0, 0, distance), Matrix.CreateRotationX(pitch) * Matrix.CreateRotationY(yaw));
+            if (playerCanControl == false)
+            {
+                Vector3 offset = Vector3.Transform(new Vector3(0, 0, distance), Matrix.CreateRotationX(pitch) * Matrix.CreateRotationY(yaw));
+                Position = Target + offset;
+            }
 
-            Position = Target + offset;
             View = Matrix.CreateLookAt(Position, Target, Vector3.Up);
+        }
+
+        public void UpdateViewMatrix()
+        {
+            UpdateView();
         }
     }
 }
